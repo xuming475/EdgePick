@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cloudflare IP 优选 · EdgePick</title>
+  <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <!-- 本地矢量图标，不从 CDN 加载字体、脚本或其他资源。 -->
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 1 1 4.3 2.4c-1 .6-1.5 1-1.5 2.1M12 17h.01"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.8 14.1a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.5 10a8.5 8.5 0 1 1 1.8 7.4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/><path d="M2 7h3m6 0h11M2 17h11m6 0h3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.8c0-1.3 1-1.7 2-1l12 7.1c1 .6 1 1.6 0 2.2L8 20.2c-1 .7-2 .3-2-1Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v17a1 1 0 0 0 1 1h17M8 15v-4m5 4V4m5 11V8"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15.5 5V4.2A1.2 1.2 0 0 0 14.3 3h-10A1.3 1.3 0 0 0 3 4.3v10a1.2 1.2 0 0 0 1.2 1.2H5"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="i-sort" viewBox="0 0 24 24"><path d="m7 9 5-5 5 5m0 6-5 5-5-5"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="wrap bar-content">
+      <div class="brand"><img src="/static/mark.svg" width="35" height="35" alt="">EdgePick</div>
+      <div class="bar-actions">
+        <span id="connection" class="connection"><i></i><span>正在连接</span></span>
+        <span class="divider"></span>
+        <button type="button" id="help" class="plain" aria-label="使用说明"><svg><use href="#i-help"/></svg><span>使用说明</span></button>
+        <button type="button" id="theme" class="plain icon-btn" aria-label="切换深色模式"><svg><use href="#i-moon"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <h1>Cloudflare IP 优选</h1>
+      <p>对比边缘节点的延迟与丢包率，找到适合当前网络的 IP。</p>
+    </div>
+    <div class="notice" id="notice" role="alert" hidden><span></span><button id="reconnect" type="button">重新连接</button></div>
+    <form id="scanForm" class="card">
+      <fieldset id="settings" disabled>
+        <div class="targets">
+          <div class="section-heading">
+            <label for="ips"><svg><use href="#i-target"/></svg>目标地址</label>
+            <span id="addressCount" class="pill">—</span>
+            <button type="button" class="plain link" id="reset"><svg><use href="#i-reset"/></svg>恢复默认</button>
+          </div>
+          <textarea id="ips" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="inputHint" placeholder="104.16.0.1, 104.17.0.1&#10;172.64.0.0/28"></textarea>
+          <p class="hint" id="inputHint" aria-live="polite">支持 IPv4、IPv6 和 CIDR 网段，使用逗号或换行分隔</p>
+        </div>
+        <div class="parameters">
+          <div class="section-heading"><label for="method"><svg><use href="#i-settings"/></svg>探测方式</label></div>
+          <div class="select-field">
+            <select id="method"><option value="tcp">TCP 握手延迟</option><option value="https">HTTPS 请求延迟</option></select>
+            <span class="port">端口 443</span><svg><use href="#i-down"/></svg>
+          </div>
+          <div id="domainBox" hidden>
+            <label class="small-label" for="domain">HTTPS 域名 <span>Host / SNI</span></label>
+            <div class="select-field"><select id="domain"></select><svg><use href="#i-down"/></svg></div>
+          </div>
+          <div class="numbers">
+            <div>
+              <label class="small-label" for="concurrency">并发数</label>
+              <div class="stepper">
+                <button type="button" data-step="-1" aria-label="减少并发数">−</button>
+                <input id="concurrency" type="number" min="1" step="1" inputmode="numeric" required>
+                <button type="button" data-step="1" aria-label="增加并发数">+</button>
+              </div>
+            </div>
+            <div>
+              <label class="small-label" for="attempts">探测次数 <span>/ IP</span></label>
+              <div class="stepper">
+                <button type="button" data-step="-1" aria-label="减少探测次数">−</button>
+                <input id="attempts" type="number" min="1" step="1" inputmode="numeric" required>
+                <button type="button" data-step="1" aria-label="增加探测次数">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </fieldset>
+      <div class="scan-footer">
+        <div class="tracking">
+          <div class="track-labels"><span id="activity" role="status">等待扫描</span><span><b id="completed">0</b> / <span id="total">0</span> IP</span></div>
+          <progress id="progress" aria-label="探测进度" value="0" max="1"></progress>
+        </div>
+        <button type="submit" id="action" class="primary" disabled><svg><use href="#i-play"/></svg><span>开始扫描</span></button>
+      </div>
+    </form>
+
+    <section class="card results" aria-labelledby="resultTitle">
+      <div class="result-bar">
+        <div class="result-title"><h2 id="resultTitle"><svg><use href="#i-chart"/></svg>优选结果</h2><span id="summary"></span></div>
+        <div class="tools">
+          <label class="toggle"><input id="onlyAvailable" type="checkbox"><i></i>仅看可用</label>
+          <div class="tool">
+            <div class="split">
+              <button type="button" id="copy" class="outline" title="复制平均延迟最低的前 10 个可用 IP" disabled><svg><use href="#i-copy"/></svg>复制优选 IP</button>
+              <button type="button" class="outline arrow" id="copyOptions" aria-expanded="false" aria-controls="copyPanel" aria-label="选择复制数量和格式" disabled><svg><use href="#i-down"/></svg></button>
+            </div>
+            <div class="menu" id="copyPanel" hidden>
+              <label>复制数量<select id="copyLimit"><option value="10">前 10 个</option><option value="20">前 20 个</option><option value="50">前 50 个</option><option value="0">全部可用</option></select></label>
+              <button type="button" id="copyPure">仅复制 IP</button>
+              <button type="button" id="copyStats">复制 IP 和平均延迟</button>
+            </div>
+          </div>
+          <div class="tool">
+            <button type="button" class="outline" id="export" aria-expanded="false" aria-controls="exportPanel" disabled><svg><use href="#i-export"/></svg>导出<svg class="small"><use href="#i-down"/></svg></button>
+            <div class="menu" id="exportPanel" hidden>
+              <button type="button" id="txt">导出为 TXT</button>
+              <button type="button" id="csv">导出为 CSV</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table aria-label="各 IP 探测结果">
+          <thead><tr id="columns"></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="empty">
+        <svg class="radar" viewBox="0 0 100 64" aria-hidden="true">
+          <g stroke="currentColor" opacity=".38"><path d="M5 38h7m-3.5-3.5v7M84 14h6m-3-3v6M18 16h2m66 30h2"/><circle cx="50" cy="32" r="29" stroke-dasharray="2 5"/></g>
+          <circle cx="50" cy="32" r="23" fill="currentColor" fill-opacity=".06"/>
+          <circle cx="50" cy="32" r="21"/><circle cx="50" cy="32" r="13.5" opacity=".6"/><circle cx="50" cy="32" r="6" opacity=".4"/>
+          <path class="sweep" d="M50 32V11a21 21 0 0 1 18.2 10.5Z" fill="currentColor" fill-opacity=".22" stroke="none"/>
+          <path d="m50 32 19-11" stroke-width="2"/><circle cx="39" cy="38" r="2" fill="currentColor"/>
+        </svg>
+        <strong>暂无扫描结果</strong><p>点击「开始扫描」，结果将按平均延迟从低到高排列</p>
+      </div>
+      <div class="pagination" id="pagination" hidden>
+        <span id="range"></span>
+        <div><button type="button" class="outline" id="prev">上一页</button><span id="page"></span><button type="button" class="outline" id="next">下一页</button></div>
+      </div>
+    </section>
+    <footer><span><i></i>低延迟 &lt; 80 ms</span><span><i></i>丢包率 ≥ 30% 或超时</span></footer>
+  </main>
+
+  <dialog id="guide" aria-labelledby="guideTitle">
+    <form method="dialog"><h2 id="guideTitle">使用说明</h2><button type="submit" class="plain icon-btn" aria-label="关闭说明"><svg><use href="#i-close"/></svg></button></form>
+    <h3>选择目标</h3><p id="guideLimits"></p>
+    <h3>选择探测方式</h3><p>TCP 只测量建立连接的时间。HTTPS 包含 TCP、TLS 握手和收到 GET 响应头的时间，以 2xx / 3xx 为成功，不跟随跳转。两者均直连所选 IP，不测下载带宽。</p>
+    <h3>理解测量结果</h3><p>延迟仅统计成功样本。丢包率是本工具的请求失败比例，含超时、证书和 HTTP 等错误，并非底层网络丢包率。至少成功一次即计为可用；有失败时会标记为不稳定。</p>
+    <h3>复制与导出</h3><p>主按钮默认复制平均延迟最低的前 10 个可用地址。点右侧箭头可调整数量和格式。导出包含当前筛选和排序下的所有页。测量结果仅保存在本机内存中，新任务会替换上一次的结果。</p>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>
